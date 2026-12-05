@@ -1,0 +1,16 @@
+node_modules
+dist
+data
+.env
+.env.local
+.dev.vars
+.wrangler
+.DS_Store
+*.log
+structure.md
+
+deckwork
+
+# Private hackathon solutions — never commit
+SOLUTIONS.private.md
+VULN-WALKTHROUGH.private.md
