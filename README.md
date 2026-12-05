@@ -81,10 +81,24 @@ python3 .agents/skills/rpi-production-engineering/scripts/rpi.py init \
 python3 .agents/skills/rpi-production-engineering/scripts/rpi.py status \
   --record docs/rpi/fix-invoice-idempotency/evidence.json
 python3 .agents/skills/rpi-production-engineering/scripts/rpi.py validate \
-  --record docs/rpi/fix-invoice-idempotency/evidence.json --phase research
+  --record docs/rpi/fix-invoice-idempotency/evidence.json --changed-from origin/main
 ```
 
-The validator exits nonzero until all required checks for the gate are supported. It confirms the **existence and shape** of evidence, not the correctness of its assertions. It does not run project tests. Provide test logs and source documentation in the generated task folder and reference the paths in the JSON record. Gate ordering ensures a later gate does not pass while prior ones are open.
+`validate` defaults to the strictest gate (`--phase release`), and both `status` and `validate` exit nonzero until the gate is READY. Run project tests through the CLI so their output is captured, hashed and linked to the check:
+
+```bash
+python3 .agents/skills/rpi-production-engineering/scripts/rpi.py run \
+  --record docs/rpi/fix-invoice-idempotency/evidence.json --check I-02 -- python3 -m pytest -q
+```
+
+What the gate enforces:
+- Evidence files must exist, be non-empty, and match their recorded `sha256`. Editing a file after it is recorded fails validation.
+- `I-02` (checks executed) requires a captured `run` with `exit_code` 0.
+- `P-06` (human approval) and every waiver need an approver listed in `docs/rpi/APPROVERS`. AI and system identities are rejected by name.
+- `--changed-from BASE` derives risk areas from the git diff. Auth, payments, migration and similar paths require the matching risk flags and the `critical` tier.
+- Waivers expire within 30 days.
+
+What it does **not** enforce: that the agent's own captured runs are genuine. The strong guarantee comes from CI re-running the commands and from CODEOWNERS protecting `docs/rpi/APPROVERS` and the records. `rpi.py changes --changed-from origin/main` (used in `.github/workflows/ci.yml`) fails a pull request that touches risk areas without an RPI record.
 
 ## Evidence entry format
 
@@ -113,7 +127,7 @@ Escalate risk when new findings demand it. A `patch` tier is not a mechanism for
 
 ```bash
 python3 scripts/validate_skill.py .
-python3 -m unittest discover -s scripts -p 'test_*.py' -v
+python3 -m unittest discover -s scripts -v
 ```
 
 ## References

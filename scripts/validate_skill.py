@@ -2,6 +2,7 @@
 """Portable RPI bundle sanity validation; NOT the official skills-ref validator."""
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import sys
@@ -63,6 +64,40 @@ def validate(root: Path) -> list[str]:
     for name in ("research", "plan", "implementation", "release"):
         if not (root / "assets" / "templates" / f"{name}.md").is_file():
             problems.append(f"Missing {name} template")
+    problems.extend(check_manifest(root))
+    return problems
+
+
+def check_manifest(root: Path) -> list[str]:
+    """Every file must be listed with a matching SHA-256, and no unlisted file may exist.
+
+    The manifest lives in the same repository, so this detects drift and accidental edits,
+    not deliberate tampering: a committer can regenerate it. Pair with signed tags or CODEOWNERS.
+    """
+    manifest = root / "MANIFEST.sha256"
+    try:
+        lines = manifest.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return ["Missing MANIFEST.sha256"]
+    problems: list[str] = []
+    listed: set[str] = set()
+    for line in lines:
+        if not line.strip():
+            continue
+        digest, _, rel = line.partition("  ")
+        listed.add(rel)
+        target = root / rel
+        if not target.is_file():
+            problems.append(f"Manifest lists missing file: {rel}")
+        elif hashlib.sha256(target.read_bytes()).hexdigest() != digest:
+            problems.append(f"Manifest hash mismatch (changed or stale): {rel}")
+    skipped_dirs = {".git", "__pycache__"}
+    for path in sorted(root.rglob("*")):
+        if not path.is_file() or any(part in skipped_dirs for part in path.relative_to(root).parts):
+            continue
+        rel = path.relative_to(root).as_posix()
+        if rel != "MANIFEST.sha256" and rel not in listed:
+            problems.append(f"File not in manifest: {rel}")
     return problems
 
 
